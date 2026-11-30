@@ -1,3 +1,4 @@
+
 from pathlib import Path
 import csv
 import cv2
@@ -33,11 +34,11 @@ MAP_FOLDERS = {
     "comb": PHASE6_DIR / "ela_noise_frequency",
 }
 
-DATASET_DIR = Path(
-    r"D:\Amira\Uni\level 3\semester 5\CSE281 Image Processing\CSE281 Project\Datasets\CASIA2"
-)
+# Dataset path (Your PC)
+DATASET_DIR = Path(r"C:\Datasets\CASIA2")
+
 GT_DIR = DATASET_DIR / "CASIA 2 Groundtruth"
-AU_DIR = DATASET_DIR / "Au"  # Optional authentic folder if present in CASIA2
+AU_DIR = DATASET_DIR / "Au"  # Optional authentic folder
 
 IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff")
 TAMPERED_AREA_THRESHOLD = 0.005
@@ -121,7 +122,10 @@ def build_dataset(gt_masks):
                         break
                     m_resized = np.zeros((h, w), dtype=np.uint8)
                 else:
-                    m_resized = cv2.resize(m_img, (w, h), interpolation=cv2.INTER_LINEAR)
+                    m_resized = cv2.resize(
+                        m_img, (w, h),
+                        interpolation=cv2.INTER_LINEAR
+                    )
 
             feat.update(extract_map_stats(m_resized, key))
 
@@ -141,8 +145,12 @@ def build_dataset(gt_masks):
 
 
 def evaluate_cv(name, clf, X, y, cv):
-    y_pred = cross_val_predict(clf, X, y, cv=cv, method="predict", n_jobs=-1)
-    y_prob = cross_val_predict(clf, X, y, cv=cv, method="predict_proba", n_jobs=-1)[:, 1]
+    y_pred = cross_val_predict(
+        clf, X, y, cv=cv, method="predict", n_jobs=-1
+    )
+    y_prob = cross_val_predict(
+        clf, X, y, cv=cv, method="predict_proba", n_jobs=-1
+    )[:, 1]
 
     cm = confusion_matrix(y, y_pred)
     tn, fp, fn, tp = cm.ravel()
@@ -188,9 +196,15 @@ def evaluate_cv(name, clf, X, y, cv):
 def main():
     gt_masks = load_masks(GT_DIR)
     X, y, feature_names, _ = build_dataset(gt_masks)
-    print(f"Dataset shape: X={X.shape}, y={y.shape} | Class 1={int(y.sum())}, Class 0={int((y == 0).sum())}")
 
-    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    print(
+        f"Dataset shape: X={X.shape}, y={y.shape} | "
+        f"Class 1={int(y.sum())}, Class 0={int((y == 0).sum())}"
+    )
+
+    cv = StratifiedKFold(
+        n_splits=5, shuffle=True, random_state=42
+    )
 
     rf_clf = RandomForestClassifier(
         n_estimators=300,
@@ -213,8 +227,17 @@ def main():
         evaluate_cv("HistGradientBoosting", gb_clf, X, y, cv),
     ]
 
-    best_row = max(results, key=lambda r: (r["f1_macro"], r["roc_auc"]))
-    best_clf = gb_clf if "HistGradientBoosting" in best_row["model"] else rf_clf
+    best_row = max(
+        results,
+        key=lambda r: (r["f1_macro"], r["roc_auc"])
+    )
+
+    best_clf = (
+        gb_clf
+        if "HistGradientBoosting" in best_row["model"]
+        else rf_clf
+    )
+
     best_clf.fit(X, y)
 
     joblib.dump(
@@ -228,12 +251,18 @@ def main():
     )
 
     out_csv = ML_OUT_DIR / "cv_models_comparison.csv"
+
     with out_csv.open("w", newline="", encoding="utf-8-sig") as f:
-        writer = csv.DictWriter(f, fieldnames=list(results[0].keys()))
+        writer = csv.DictWriter(
+            f, fieldnames=list(results[0].keys())
+        )
         writer.writeheader()
         writer.writerows(results)
 
-    print(f"\nBest CV model ({best_row['model']}) saved. Summary CSV: {out_csv}")
+    print(
+        f"\nBest CV model ({best_row['model']}) saved. "
+        f"Summary CSV: {out_csv}"
+    )
 
 
 if __name__ == "__main__":

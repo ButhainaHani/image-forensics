@@ -1,3 +1,4 @@
+
 from pathlib import Path
 import cv2
 import numpy as np
@@ -7,10 +8,13 @@ import numpy as np
 # ==========================================
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
+
 ERASER_RAW_DIR = Path(
-    r"D:\Amira\Uni\level 3\semester 5\CSE281 Image Processing\CSE281 Project\Datasets\eraser_benchmark_results"
+    r"C:\Datasets\eraser_benchmark_results"
 )
+
 ERASER_OUT_DIR = PROJECT_DIR / "outputs" / "eraser_prepared"
+
 ORIG_OUT = ERASER_OUT_DIR / "original"
 MASK_OUT = ERASER_OUT_DIR / "groundtruth"
 REMOVED_OUT = ERASER_OUT_DIR / "tampered_removed"
@@ -39,12 +43,14 @@ def main():
 
     for path in files:
         img = cv2.imread(str(path))
+
         if img is None:
             skipped += 1
             continue
 
         h, w = img.shape[:2]
         third = w // 3
+
         if third == 0:
             skipped += 1
             continue
@@ -58,9 +64,11 @@ def main():
         mask_bin = ((mask_gray > 127).astype(np.uint8)) * 255
 
         stem = path.stem
+
         cv2.imwrite(str(ORIG_OUT / f"{stem}_orig.png"), orig_part)
         cv2.imwrite(str(MASK_OUT / f"{stem}_gt.png"), mask_bin)
         cv2.imwrite(str(REMOVED_OUT / f"{stem}_removed.png"), removed_part)
+
         processed += 1
 
     print(f"Processed: {processed} images | Skipped: {skipped}")

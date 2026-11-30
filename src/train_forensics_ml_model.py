@@ -1,8 +1,10 @@
+
 from pathlib import Path
 import csv
 import cv2
 import joblib
 import numpy as np
+
 from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.metrics import (
     accuracy_score,
@@ -13,6 +15,7 @@ from sklearn.metrics import (
     roc_auc_score,
 )
 from sklearn.model_selection import train_test_split
+
 
 # ==========================================
 # 1. PATHS & CONFIGURATION
@@ -33,9 +36,7 @@ MAP_FOLDERS = {
     "comb": PHASE6_DIR / "ela_noise_frequency",
 }
 
-DATASET_DIR = Path(
-    r"D:\Amira\Uni\level 3\semester 5\CSE281 Image Processing\CSE281 Project\Datasets\CASIA2"
-)
+DATASET_DIR = Path(r"C:\Datasets\CASIA2")
 GT_DIR = DATASET_DIR / "CASIA 2 Groundtruth"
 
 IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff")
@@ -48,26 +49,32 @@ TAMPERED_AREA_THRESHOLD = 0.005  # >= 0.5% tampered pixels in GT -> positive cla
 
 def load_masks(gt_folder):
     masks = {}
+
     for path in gt_folder.rglob("*"):
         if path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS:
             if path.stem.lower().endswith("_gt"):
                 stem = path.stem[:-3]
                 masks.setdefault(stem, path)
+
     return masks
 
 
 def find_map_file(folder, stem):
     if not folder.exists():
         return None
+
     for candidate in (folder / f"{stem}_map.png", folder / f"{stem}.png"):
         if candidate.is_file():
             return candidate
+
     return None
 
 
 def extract_map_stats(arr_u8, prefix):
     """Extract statistical features from a single 2D uint8 forensic map."""
+
     norm = arr_u8.astype(np.float32) / 255.0
+
     mean_val = float(np.mean(norm))
     std_val = float(np.std(norm))
     max_val = float(np.max(norm))
@@ -91,20 +98,24 @@ def extract_map_stats(arr_u8, prefix):
 
 def build_feature_dataset(gt_masks):
     comb_dir = MAP_FOLDERS["comb"]
+
     if not comb_dir.exists():
         raise FileNotFoundError(f"Combined map folder not found: {comb_dir}")
 
     combined_files = sorted(comb_dir.glob("*_map.png"))
+
     rows = []
     feature_dicts = []
     labels = []
 
     for path in combined_files:
         stem = path.stem[:-4] if path.stem.endswith("_map") else path.stem
+
         if stem not in gt_masks:
             continue
 
         gt_img = cv2.imread(str(gt_masks[stem]), cv2.IMREAD_GRAYSCALE)
+
         if gt_img is None:
             continue
 
@@ -118,25 +129,34 @@ def build_feature_dataset(gt_masks):
 
         for key, folder in MAP_FOLDERS.items():
             m_path = find_map_file(folder, stem)
+
             if m_path is None:
                 # Fallback to zeros if an optional sub-map is missing
                 if key in ("ela", "comb"):
                     missing_required = True
                     break
+
                 dummy = np.zeros((h, w), dtype=np.uint8)
                 feat.update(extract_map_stats(dummy, key))
                 continue
 
             m_img = cv2.imread(str(m_path), cv2.IMREAD_GRAYSCALE)
+
             if m_img is None:
                 if key in ("ela", "comb"):
                     missing_required = True
                     break
+
                 dummy = np.zeros((h, w), dtype=np.uint8)
                 feat.update(extract_map_stats(dummy, key))
                 continue
 
-            m_resized = cv2.resize(m_img, (w, h), interpolation=cv2.INTER_LINEAR)
+            m_resized = cv2.resize(
+                m_img,
+                (w, h),
+                interpolation=cv2.INTER_LINEAR
+            )
+
             feat.update(extract_map_stats(m_resized, key))
 
         if missing_required:
@@ -150,14 +170,25 @@ def build_feature_dataset(gt_masks):
         raise RuntimeError("No samples were built for ML training.")
 
     feature_names = list(feature_dicts[0].keys())
-    X = np.array([[d[col] for col in feature_names] for d in feature_dicts], dtype=np.float32)
+
+    X = np.array(
+        [[d[col] for col in feature_names] for d in feature_dicts],
+        dtype=np.float32
+    )
+
     y = np.array(labels, dtype=np.int64)
+
     return X, y, feature_names, rows
 
 
 def evaluate_model(name, model, X_test, y_test):
     y_pred = model.predict(X_test)
-    y_prob = model.predict_proba(X_test)[:, 1] if hasattr(model, "predict_proba") else y_pred.astype(float)
+
+    y_prob = (
+        model.predict_proba(X_test)[:, 1]
+        if hasattr(model, "predict_proba")
+        else y_pred.astype(float)
+    )
 
     acc = accuracy_score(y_test, y_pred)
     prec = precision_score(y_test, y_pred, zero_division=0)
@@ -171,7 +202,15 @@ def evaluate_model(name, model, X_test, y_test):
     print(f"Recall   : {rec:.4f}")
     print(f"F1-Score : {f1:.4f}")
     print(f"ROC-AUC  : {auc:.4f}")
-    print(classification_report(y_test, y_pred, digits=4, zero_division=0))
+
+    print(
+        classification_report(
+            y_test,
+            y_pred,
+            digits=4,
+            zero_division=0
+        )
+    )
 
     return {
         "model": name,
@@ -192,18 +231,35 @@ def main():
     print(f"Loaded {len(gt_masks)} ground-truth masks.")
 
     X, y, feature_names, rows = build_feature_dataset(gt_masks)
-    print(f"Built feature matrix: X={X.shape}, y={y.shape}, Positives={int(y.sum())}, Negatives={int((y == 0).sum())}")
+
+    print(
+        f"Built feature matrix: X={X.shape}, y={y.shape}, "
+        f"Positives={int(y.sum())}, Negatives={int((y == 0).sum())}"
+    )
 
     # Save extracted features CSV
     feat_csv = ML_OUT_DIR / "forensics_ml_features.csv"
+
     with feat_csv.open("w", newline="", encoding="utf-8-sig") as f:
-        writer = csv.DictWriter(f, fieldnames=["image", "label", *feature_names])
+        writer = csv.DictWriter(
+            f,
+            fieldnames=["image", "label", *feature_names]
+        )
         writer.writeheader()
         writer.writerows(rows)
 
-    stratify_arg = y if len(np.unique(y)) > 1 and np.min(np.bincount(y)) >= 2 else None
+    stratify_arg = (
+        y
+        if len(np.unique(y)) > 1 and np.min(np.bincount(y)) >= 2
+        else None
+    )
+
     X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=0.2, random_state=42, stratify=stratify_arg
+        X,
+        y,
+        test_size=0.2,
+        random_state=42,
+        stratify=stratify_arg
     )
 
     rf_model = RandomForestClassifier(
@@ -213,6 +269,7 @@ def main():
         random_state=42,
         n_jobs=-1,
     )
+
     rf_model.fit(X_train, y_train)
 
     gb_model = HistGradientBoostingClassifier(
@@ -222,6 +279,7 @@ def main():
         class_weight="balanced",
         random_state=42,
     )
+
     gb_model.fit(X_train, y_train)
 
     results = [
@@ -229,20 +287,41 @@ def main():
         evaluate_model("Gradient Boosting (HistGB)", gb_model, X_test, y_test),
     ]
 
-    best_res = max(results, key=lambda r: (r["f1_score"], r["roc_auc"]))
-    best_model = gb_model if best_res["model"].startswith("Gradient") else rf_model
+    best_res = max(
+        results,
+        key=lambda r: (r["f1_score"], r["roc_auc"])
+    )
+
+    best_model = (
+        gb_model
+        if best_res["model"].startswith("Gradient")
+        else rf_model
+    )
 
     model_bundle = {
         "model": best_model,
         "model_name": best_res["model"],
         "feature_names": feature_names,
     }
+
     model_path = ML_OUT_DIR / "best_forensics_model.joblib"
     joblib.dump(model_bundle, model_path)
 
     comp_csv = ML_OUT_DIR / "ml_models_comparison.csv"
+
     with comp_csv.open("w", newline="", encoding="utf-8-sig") as f:
-        writer = csv.DictWriter(f, fieldnames=["model", "accuracy", "precision", "recall", "f1_score", "roc_auc"])
+        writer = csv.DictWriter(
+            f,
+            fieldnames=[
+                "model",
+                "accuracy",
+                "precision",
+                "recall",
+                "f1_score",
+                "roc_auc"
+            ]
+        )
+
         writer.writeheader()
         writer.writerows(results)
 

@@ -1,3 +1,4 @@
+
 from pathlib import Path
 import csv
 import random
@@ -16,9 +17,9 @@ NOISE_DIR = OUTPUT_DIR / "noise" / "noise_maps"
 DCT_DIR = OUTPUT_DIR / "frequency" / "frequency_maps"
 FFT_DIR = OUTPUT_DIR / "frequency" / "fft_maps"
 
-DATASET_DIR = Path(
-    r"D:\Amira\Uni\level 3\semester 5\CSE281 Image Processing\CSE281 Project\Datasets\CASIA2"
-)
+# Updated dataset path
+DATASET_DIR = Path(r"C:\Datasets\CASIA2")
+
 TP_DIR = DATASET_DIR / "Tp"
 GT_DIR = DATASET_DIR / "CASIA 2 Groundtruth"
 
@@ -69,7 +70,10 @@ def load_masks(gt_folder):
 def find_original_image(stem, tp_folder):
     """Find matching original tampered image across supported extensions."""
     for ext in IMAGE_EXTENSIONS:
-        for candidate in (tp_folder / f"{stem}{ext}", tp_folder / f"{stem}{ext.upper()}"):
+        for candidate in (
+            tp_folder / f"{stem}{ext}",
+            tp_folder / f"{stem}{ext.upper()}"
+        ):
             if candidate.is_file():
                 img = cv2.imread(str(candidate))
                 if img is not None:
@@ -100,10 +104,15 @@ def normalize_map(image, size):
 def make_prediction(maps_list):
     """Combine maps via mean and apply Otsu thresholding."""
     combined_float = np.mean(maps_list, axis=0)
-    combined_u8 = np.clip(combined_float * 255.0, 0, 255).astype(np.uint8)
+    combined_u8 = np.clip(
+        combined_float * 255.0, 0, 255
+    ).astype(np.uint8)
 
     _, binary_mask = cv2.threshold(
-        combined_u8, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU
+        combined_u8,
+        0,
+        255,
+        cv2.THRESH_BINARY + cv2.THRESH_OTSU
     )
     return combined_u8, binary_mask
 
@@ -120,8 +129,13 @@ def compute_roc_auc_u8(score_u8, gt_bool):
     if pos_count == 0 or neg_count == 0:
         return 0.5
 
-    pos_hist = np.bincount(score_u8[gt_bool], minlength=256).astype(np.float64)
-    neg_hist = np.bincount(score_u8[~gt_bool], minlength=256).astype(np.float64)
+    pos_hist = np.bincount(
+        score_u8[gt_bool], minlength=256
+    ).astype(np.float64)
+
+    neg_hist = np.bincount(
+        score_u8[~gt_bool], minlength=256
+    ).astype(np.float64)
 
     # Sort thresholds descending (from 255 down to 0)
     tps = np.cumsum(pos_hist[::-1])
@@ -131,7 +145,12 @@ def compute_roc_auc_u8(score_u8, gt_bool):
     fpr = np.concatenate(([0.0], fps / neg_count))
 
     # Trapezoidal integration
-    auc = float(np.sum((fpr[1:] - fpr[:-1]) * (tpr[1:] + tpr[:-1]) * 0.5))
+    auc = float(
+        np.sum(
+            (fpr[1:] - fpr[:-1]) *
+            (tpr[1:] + tpr[:-1]) * 0.5
+        )
+    )
     return auc
 
 
@@ -146,11 +165,17 @@ def calculate_all_metrics(score_u8, binary_pred, ground_truth):
     tn = int(np.logical_and(~pred, ~gt).sum())
 
     eps = 1e-8
+
     precision = float(tp / (tp + fp + eps))
     recall = float(tp / (tp + fn + eps))
-    f1 = float((2.0 * precision * recall) / (precision + recall + eps))
+    f1 = float(
+        (2.0 * precision * recall) /
+        (precision + recall + eps)
+    )
     iou = float(tp / (tp + fp + fn + eps))
-    accuracy = float((tp + tn) / (tp + tn + fp + fn + eps))
+    accuracy = float(
+        (tp + tn) / (tp + tn + fp + fn + eps)
+    )
     auc = compute_roc_auc_u8(score_u8, gt)
 
     return precision, recall, f1, iou, accuracy, auc
@@ -162,23 +187,42 @@ def calculate_all_metrics(score_u8, binary_pred, ground_truth):
 
 def summarize_rows(rows, experiment_order):
     summary = []
+
     for exp_name in experiment_order:
-        exp_rows = [r for r in rows if r["experiment"] == exp_name]
+        exp_rows = [
+            r for r in rows if r["experiment"] == exp_name
+        ]
+
         if not exp_rows:
             continue
 
         summary.append({
             "experiment": exp_name,
             "samples_count": len(exp_rows),
-            "mean_precision": float(np.mean([r["precision"] for r in exp_rows])),
-            "mean_recall": float(np.mean([r["recall"] for r in exp_rows])),
-            "mean_f1_score": float(np.mean([r["f1_score"] for r in exp_rows])),
-            "mean_iou": float(np.mean([r["iou"] for r in exp_rows])),
-            "mean_accuracy": float(np.mean([r["accuracy"] for r in exp_rows])),
-            "mean_auc": float(np.mean([r["auc"] for r in exp_rows])),
+            "mean_precision": float(
+                np.mean([r["precision"] for r in exp_rows])
+            ),
+            "mean_recall": float(
+                np.mean([r["recall"] for r in exp_rows])
+            ),
+            "mean_f1_score": float(
+                np.mean([r["f1_score"] for r in exp_rows])
+            ),
+            "mean_iou": float(
+                np.mean([r["iou"] for r in exp_rows])
+            ),
+            "mean_accuracy": float(
+                np.mean([r["accuracy"] for r in exp_rows])
+            ),
+            "mean_auc": float(
+                np.mean([r["auc"] for r in exp_rows])
+            ),
         })
 
-    summary.sort(key=lambda r: r["mean_f1_score"], reverse=True)
+    summary.sort(
+        key=lambda r: r["mean_f1_score"],
+        reverse=True
+    )
     return summary
 
 
@@ -193,6 +237,7 @@ def save_summary_csv(path, summary_rows):
         "mean_accuracy",
         "mean_auc",
     ]
+
     with path.open("w", newline="", encoding="utf-8-sig") as f:
         writer = csv.DictWriter(f, fieldnames=fields)
         writer.writeheader()
@@ -201,10 +246,12 @@ def save_summary_csv(path, summary_rows):
 
 def print_summary_table(title, summary_rows):
     print(f"\n========== {title} ==========")
+
     print(
-        f"{'Experiment':<26} {'Prec':>8} {'Recall':>8} {'F1':>8} "
-        f"{'IoU':>8} {'Acc':>8} {'AUC':>8}"
+        f"{'Experiment':<26} {'Prec':>8} {'Recall':>8} "
+        f"{'F1':>8} {'IoU':>8} {'Acc':>8} {'AUC':>8}"
     )
+
     for r in summary_rows:
         print(
             f"{r['experiment']:<26} "
@@ -231,22 +278,33 @@ def main():
     gt_masks = load_masks(GT_DIR)
 
     common_stems = sorted(
-        set(ela_maps) & set(noise_maps) & set(dct_maps) & set(fft_maps) & set(gt_masks)
+        set(ela_maps) &
+        set(noise_maps) &
+        set(dct_maps) &
+        set(fft_maps) &
+        set(gt_masks)
     )
+
     print(f"Complete aligned samples (with GT): {len(common_stems)}")
 
     if not common_stems:
-        raise RuntimeError("No common samples found across all required maps and GT masks.")
+        raise RuntimeError(
+            "No common samples found across all required maps and GT masks."
+        )
 
     # Deterministic 80/20 Validation / Held-Out Test split
     shuffled = list(common_stems)
     rng = random.Random(RANDOM_SEED)
     rng.shuffle(shuffled)
+
     split_idx = int(len(shuffled) * (1.0 - TEST_RATIO))
     val_set = set(shuffled[:split_idx])
     test_set = set(shuffled[split_idx:])
 
-    print(f"Validation split: {len(val_set)} | Held-out Test split: {len(test_set)}")
+    print(
+        f"Validation split: {len(val_set)} | "
+        f"Held-out Test split: {len(test_set)}"
+    )
 
     experiment_order = [
         "ELA",
@@ -263,7 +321,9 @@ def main():
     skipped = 0
 
     for idx, stem in enumerate(common_stems, start=1):
-        gt_img = cv2.imread(str(gt_masks[stem]), cv2.IMREAD_GRAYSCALE)
+        gt_img = cv2.imread(
+            str(gt_masks[stem]), cv2.IMREAD_GRAYSCALE
+        )
         orig_img = find_original_image(stem, TP_DIR)
 
         if gt_img is None or orig_img is None:
@@ -272,37 +332,58 @@ def main():
 
         height, width = gt_img.shape[:2]
         size = (width, height)
+
         gt_binary = ((gt_img > 127).astype(np.uint8)) * 255
-        split_label = "test" if stem in test_set else "validation"
+        split_label = (
+            "test" if stem in test_set else "validation"
+        )
 
         ela_norm = normalize_map(ela_maps[stem], size)
         noise_norm = normalize_map(noise_maps[stem], size)
         dct_norm = normalize_map(dct_maps[stem], size)
         fft_norm = normalize_map(fft_maps[stem], size)
-        freq_norm = ((dct_norm + fft_norm) / 2.0).astype(np.float32)
+
+        freq_norm = (
+            (dct_norm + fft_norm) / 2.0
+        ).astype(np.float32)
 
         experiments = {
             "ELA": [ela_norm],
             "Noise": [noise_norm],
             "Frequency": [freq_norm],
             "ELA + Noise": [ela_norm, noise_norm],
-            "ELA + Noise + Frequency": [ela_norm, noise_norm, freq_norm],
+            "ELA + Noise + Frequency": [
+                ela_norm, noise_norm, freq_norm
+            ],
             "DCT only": [dct_norm],
             "FFT only": [fft_norm],
         }
 
         for exp_name in experiment_order:
-            combined_u8, binary_pred = make_prediction(experiments[exp_name])
+            combined_u8, binary_pred = make_prediction(
+                experiments[exp_name]
+            )
 
             safe_folder_name = (
-                exp_name.lower().replace(" + ", "_").replace(" ", "_")
+                exp_name.lower()
+                .replace(" + ", "_")
+                .replace(" ", "_")
             )
+
             exp_out_dir = PHASE6_DIR / safe_folder_name
             exp_out_dir.mkdir(parents=True, exist_ok=True)
-            cv2.imwrite(str(exp_out_dir / f"{stem}_map.png"), combined_u8)
 
-            precision, recall, f1, iou, accuracy, auc = calculate_all_metrics(
-                combined_u8, binary_pred, gt_binary
+            cv2.imwrite(
+                str(exp_out_dir / f"{stem}_map.png"),
+                combined_u8
+            )
+
+            precision, recall, f1, iou, accuracy, auc = (
+                calculate_all_metrics(
+                    combined_u8,
+                    binary_pred,
+                    gt_binary
+                )
             )
 
             detailed_rows.append({
@@ -318,12 +399,20 @@ def main():
             })
 
         processed += 1
+
         if idx % 500 == 0:
-            print(f"Processed {idx}/{len(common_stems)} images...")
+            print(
+                f"Processed {idx}/{len(common_stems)} images..."
+            )
 
     # Save detailed per-image CSV
-    detailed_csv_path = PHASE6_DIR / "phase6_detailed_results.csv"
-    with detailed_csv_path.open("w", newline="", encoding="utf-8-sig") as f:
+    detailed_csv_path = (
+        PHASE6_DIR / "phase6_detailed_results.csv"
+    )
+
+    with detailed_csv_path.open(
+        "w", newline="", encoding="utf-8-sig"
+    ) as f:
         writer = csv.DictWriter(
             f,
             fieldnames=[
@@ -342,23 +431,47 @@ def main():
         writer.writerows(detailed_rows)
 
     # Save summary for ALL images
-    all_summary = summarize_rows(detailed_rows, experiment_order)
-    all_summary_path = PHASE6_DIR / "phase6_comparison_summary.csv"
+    all_summary = summarize_rows(
+        detailed_rows, experiment_order
+    )
+
+    all_summary_path = (
+        PHASE6_DIR / "phase6_comparison_summary.csv"
+    )
     save_summary_csv(all_summary_path, all_summary)
 
     # Save summary for HELD-OUT TEST SET (20%)
-    test_rows = [r for r in detailed_rows if r["split"] == "test"]
-    test_summary = summarize_rows(test_rows, experiment_order)
-    test_summary_path = PHASE6_DIR / "phase6_test_set_summary.csv"
+    test_rows = [
+        r for r in detailed_rows if r["split"] == "test"
+    ]
+
+    test_summary = summarize_rows(
+        test_rows, experiment_order
+    )
+
+    test_summary_path = (
+        PHASE6_DIR / "phase6_test_set_summary.csv"
+    )
     save_summary_csv(test_summary_path, test_summary)
 
-    print_summary_table("PHASE 6 SUMMARY - ALL IMAGES", all_summary)
-    print_summary_table("PHASE 6 SUMMARY - HELD-OUT TEST SET (20%)", test_summary)
+    print_summary_table(
+        "PHASE 6 SUMMARY - ALL IMAGES",
+        all_summary
+    )
 
-    print(f"\nImages processed: {processed} | Skipped: {skipped}")
+    print_summary_table(
+        "PHASE 6 SUMMARY - HELD-OUT TEST SET (20%)",
+        test_summary
+    )
+
+    print(
+        f"\nImages processed: {processed} | Skipped: {skipped}"
+    )
     print(f"All-data summary saved to:  {all_summary_path}")
     print(f"Test-set summary saved to:  {test_summary_path}")
-    print("Phase 6 complete (all 6 proposal metrics + validation/test split).")
+    print(
+        "Phase 6 complete (all 6 proposal metrics + validation/test split)."
+    )
 
 
 if __name__ == "__main__":
