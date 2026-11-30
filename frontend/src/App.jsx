@@ -152,6 +152,46 @@ function App() {
 
   const fileInputRef = useRef(null)
 
+  const unetDetails = analysisResult?.unet_segmentation?.details || {}
+  const unetTamperedArea =
+    unetDetails.tampered_area_ratio ?? analysisResult?.details?.unet_tampered_area_ratio
+
+  const downloadAnalysisReport = () => {
+    if (!analysisResult) return
+
+    const report = {
+      generated_at: new Date().toISOString(),
+      file_name: selectedFile?.name || uploadedInfo?.original_filename || 'uploaded_image',
+      file_id: analysisResult.file_id || uploadedInfo?.file_id || null,
+      job_id: analysisResult.job_id || null,
+      dimensions: imageDimensions || null,
+      metrics: {
+        suspicious_area_ratio: analysisResult.details?.suspicious_area_ratio ?? null,
+        fused_modules_count: analysisResult.details?.fused_modules_count ?? null,
+        unet_tampered_area_ratio: unetTamperedArea ?? null,
+      },
+      outputs: {
+        ela_map: getMapUrl(analysisResult?.ela?.output_image) || null,
+        noise_map: getMapUrl(analysisResult?.noise?.output_image) || null,
+        dct_map: getMapUrl(analysisResult?.frequency?.details?.dct_map) || null,
+        fft_map: getMapUrl(analysisResult?.frequency?.details?.fft_map || analysisResult?.frequency?.output_image) || null,
+        spatial_frequency_map: getMapUrl(analysisResult?.spatial_frequency) || null,
+        combined_heatmap: getMapUrl(analysisResult?.combined_heatmap) || null,
+        combined_binary_mask: getMapUrl(analysisResult?.details?.binary_mask) || null,
+        unet_binary_mask: getMapUrl(unetDetails.binary_mask || analysisResult?.details?.unet_binary_mask) || null,
+        unet_heatmap: getMapUrl(unetDetails.prob_heatmap || analysisResult?.details?.unet_prob_heatmap) || null,
+      },
+    }
+
+    const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `forensics-report-${analysisResult.job_id || 'result'}.json`
+    link.click()
+    URL.revokeObjectURL(url)
+  }
+
   useEffect(() => {
     if (!selectedFile) {
       setPreviewUrl('')
@@ -363,520 +403,545 @@ function App() {
             Detect and analyze possible image manipulation using advanced digital forensic techniques.
           </p>
           <button className="primary-button" onClick={() => navigate('Analyze Image')} type="button">
-          Analyze an Image <Icon name="arrow" size={18} />
-        </button>
-      </div>
-      <div className="hero-visual">
-        <img src={heroImg} alt="Image forensic analysis" />
-      </div>
-    </section>
-
-    <section className="content-section">
-      <SectionHeading eyebrow="SIMPLE WORKFLOW" title="How It Works" description="Three simple steps to inspect an image." />
-      <div className="steps-card">
-        <div className="step-item">
-          <div className="step-icon"><Icon name="upload" size={28} /></div>
-          <div><h3>Upload Image</h3><p>Add the image you want to inspect.</p></div>
-        </div>
-        <Icon name="arrow" size={22} />
-        <div className="step-item">
-          <div className="step-icon"><Icon name="analyze" size={28} /></div>
-          <div><h3>Analyze</h3><p>Run forensic techniques.</p></div>
-        </div>
-        <Icon name="arrow" size={22} />
-        <div className="step-item">
-          <div className="step-icon"><Icon name="results" size={28} /></div>
-          <div><h3>View Results</h3><p>Explore maps and evaluation metrics.</p></div>
-        </div>
-      </div>
-    </section>
-
-    <section className="content-section methods-section">
-      <SectionHeading eyebrow="FORENSIC TECHNIQUES" title="Our Analysis Methods" description="Different techniques help reveal signs of image manipulation." />
-      <div className="methods-grid">
-        {methods.map(method => (
-          <article className="method-card" key={method.name}>
-            <div className="method-icon"><Icon name={method.icon} size={34} /></div>
-            <h3>{method.name}</h3>
-            <p>{method.detail}</p>
-          </article>
-        ))}
-      </div>
-    </section>
-  </>
-)
-
-const renderAnalyze = () => (
-  <>
-    <PageHeader title="Analyze an Image" description="Upload an image to run the forensic analysis pipeline." />
-
-    <section className="panel upload-panel">
-      <div className="panel-heading">
-        <div><h2>Upload Image</h2><p>Select an image from your device to get started.</p></div>
-        <span className="soft-tag">IMAGE INPUT</span>
-      </div>
-
-      {!selectedFile ? (
-        <div className="drop-zone" onDragOver={event => event.preventDefault()} onDrop={handleDrop}>
-          <div className="drop-icon"><Icon name="upload" size={32} /></div>
-          <h3>Drag & drop your image here</h3>
-          <p>or browse files from your device</p>
-          <button className="secondary-button" type="button" onClick={() => fileInputRef.current?.click()}>
-            Browse Files
+            Analyze an Image <Icon name="arrow" size={18} />
           </button>
-          <span className="file-hint">JPG, JPEG, PNG, WEBP, TIF, TIFF · Max 15 MB</span>
         </div>
-      ) : (
-        <div className="selected-file-layout">
-          <div className="selected-preview">
-            {previewUrl && <img src={previewUrl} alt="Selected image preview" />}
-          </div>
-          <div className="selected-details">
-            <span className="soft-tag success-tag"><Icon name="check" size={13} /> IMAGE READY</span>
-            <h3>{selectedFile.name}</h3>
-            <p><Icon name="file" size={16} /> {formatBytes(selectedFile.size)}</p>
-            <p><Icon name="image" size={16} /> {imageDimensions || 'Reading dimensions…'}</p>
-            <div className="file-actions">
-              <button className="secondary-button" type="button" onClick={() => fileInputRef.current?.click()}>
-                Replace Image
-              </button>
-              <button className="text-button danger-text" type="button" onClick={() => {
-                setSelectedFile(null)
-                setAnalysisResult(null)
-                setUploadedInfo(null)
-              }}>
-                Remove
-              </button>
-            </div>
-          </div>
+        <div className="hero-visual">
+          <img src={heroImg} alt="Image forensic analysis" />
         </div>
-      )}
-
-      <input
-        ref={fileInputRef}
-        className="visually-hidden"
-        type="file"
-        accept="image/*,.tif,.tiff"
-        onChange={handleFileInput}
-      />
-
-      {uploadError && <p className="inline-alert error-alert">{uploadError}</p>}
-      {notice && <p className="inline-alert"><Icon name="infoCircle" size={17} />{notice}</p>}
-
-      <div className="upload-footer">
-        <div className="privacy-note">
-          <Icon name="shield" size={18} />
-          <span>Image processing is performed by your local project backend.</span>
-        </div>
-        <button className="primary-button" type="button" onClick={startAnalysis} disabled={!selectedFile || isAnalyzing}>
-          {isAnalyzing ? 'Analyzing...' : 'Start Analysis'}
-          {!isAnalyzing && <Icon name="arrow" size={18} />}
-        </button>
-      </div>
-    </section>
-  </>
-)
-
-const unetDetails = analysisResult?.unet_segmentation?.details || {}
-const unetTamperedArea =
-  unetDetails.tampered_area_ratio ?? analysisResult?.details?.unet_tampered_area_ratio
-
-const resultMapItems = [
-  { title: 'ELA Map', detail: 'Error Level Analysis', icon: 'analyze', path: analysisResult?.ela?.output_image },
-  { title: 'Noise Map', detail: 'Noise distribution', icon: 'noise', path: analysisResult?.noise?.output_image },
-  { title: 'DCT Map', detail: 'Discrete Cosine Transform', icon: 'frequency', path: analysisResult?.frequency?.details?.dct_map },
-  { title: 'FFT Map', detail: 'Fast Fourier Transform', icon: 'chart', path: analysisResult?.frequency?.details?.fft_map || analysisResult?.frequency?.output_image },
-  { title: 'Spatial Frequency Map', detail: 'Laplacian-based map', icon: 'layers', path: analysisResult?.spatial_frequency },
-  { title: 'Combined Heatmap', detail: 'Combined forensic features', icon: 'shield', path: analysisResult?.combined_heatmap },
-  {
-    title: 'Combined Binary Mask',
-    detail: 'Thresholded fusion mask (not ground truth)',
-    icon: 'image',
-    path: analysisResult?.details?.binary_mask,
-  },
-  {
-    title: 'U-Net Binary Mask',
-    detail: 'ResNet34 U-Net segmentation mask',
-    icon: 'image',
-    path: unetDetails.binary_mask || analysisResult?.details?.unet_binary_mask,
-  },
-  {
-    title: 'U-Net Heatmap',
-    detail: 'U-Net tampering probability map',
-    icon: 'layers',
-    path: unetDetails.prob_heatmap || analysisResult?.details?.unet_prob_heatmap,
-  },
-]
-
-const renderResults = () => (
-  <>
-    <PageHeader
-      title="Analysis Results"
-      description="Explore the original image and forensic maps generated by the backend."
-    >
-      <button className="secondary-button" type="button" onClick={() => navigate('Analyze Image')}>
-        <Icon name="refresh" size={16} /> New Analysis
-      </button>
-    </PageHeader>
-
-    {!analysisResult ? (
-      <section className="panel">
-        <EmptyState
-          icon="image"
-          title="No analysis results yet"
-          description="Upload an image and run the forensic analysis to see the generated maps here."
-          action="Go to Analyze Image"
-          onAction={() => navigate('Analyze Image')}
-        />
       </section>
-    ) : (
-      <>
-        <section className="panel original-panel">
-          <div className="panel-heading">
-            <div><h2>Original Image</h2><p>{selectedFile?.name || 'Uploaded image'}</p></div>
-            <span className="soft-tag success-tag">ANALYSIS COMPLETED</span>
-          </div>
 
-          <div className="original-image-layout">
-            {previewUrl && <img src={previewUrl} alt="Original uploaded image" />}
-            <div className="image-meta">
-              <h3>Image Information</h3>
-              <dl>
-                <div><dt>File Name</dt><dd>{selectedFile?.name || uploadedInfo?.filename || 'Uploaded image'}</dd></div>
-                <div><dt>File Size</dt><dd>{selectedFile ? formatBytes(selectedFile.size) : '—'}</dd></div>
-                <div><dt>Dimensions</dt><dd>{imageDimensions || '—'}</dd></div>
-                <div><dt>File ID</dt><dd>{analysisResult.file_id || uploadedInfo?.file_id || '—'}</dd></div>
-                <div><dt>Job ID</dt><dd>{analysisResult.job_id || '—'}</dd></div>
-              </dl>
+      <section className="content-section">
+        <SectionHeading eyebrow="SIMPLE WORKFLOW" title="How It Works" description="Three simple steps to inspect an image." />
+        <div className="steps-card">
+          <div className="step-item">
+            <div className="step-icon"><Icon name="upload" size={28} /></div>
+            <div><h3>Upload Image</h3><p>Add the image you want to inspect.</p></div>
+          </div>
+          <Icon name="arrow" size={22} />
+          <div className="step-item">
+            <div className="step-icon"><Icon name="analyze" size={28} /></div>
+            <div><h3>Analyze</h3><p>Run forensic techniques.</p></div>
+          </div>
+          <Icon name="arrow" size={22} />
+          <div className="step-item">
+            <div className="step-icon"><Icon name="results" size={28} /></div>
+            <div><h3>View Results</h3><p>Explore maps and evaluation metrics.</p></div>
+          </div>
+        </div>
+      </section>
+
+      <section className="content-section methods-section">
+        <SectionHeading eyebrow="FORENSIC TECHNIQUES" title="Our Analysis Methods" description="Different techniques help reveal signs of image manipulation." />
+        <div className="methods-grid">
+          {methods.map(method => (
+            <article className="method-card" key={method.name}>
+              <div className="method-icon"><Icon name={method.icon} size={34} /></div>
+              <h3>{method.name}</h3>
+              <p>{method.detail}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+    </>
+  )
+
+  const renderAnalyze = () => (
+    <>
+      <PageHeader title="Analyze an Image" description="Upload an image to run the forensic analysis pipeline." />
+
+      <section className="panel upload-panel">
+        <div className="panel-heading">
+          <div><h2>Upload Image</h2><p>Select an image from your device to get started.</p></div>
+          <span className="soft-tag">IMAGE INPUT</span>
+        </div>
+
+        {!selectedFile ? (
+          <div className="drop-zone" onDragOver={event => event.preventDefault()} onDrop={handleDrop}>
+            <div className="drop-icon"><Icon name="upload" size={32} /></div>
+            <h3>Drag & drop your image here</h3>
+            <p>or browse files from your device</p>
+            <button className="secondary-button" type="button" onClick={() => fileInputRef.current?.click()}>
+              Browse Files
+            </button>
+            <span className="file-hint">JPG, JPEG, PNG, WEBP, TIF, TIFF · Max 15 MB</span>
+          </div>
+        ) : (
+          <div className="selected-file-layout">
+            <div className="selected-preview">
+              {previewUrl && <img src={previewUrl} alt="Selected image preview" />}
             </div>
-          </div>
-        </section>
-
-        <section className="content-section">
-          <SectionHeading
-            eyebrow="FORENSIC OUTPUT"
-            title="Forensic Analysis Maps"
-            description="Actual output images returned by the analysis backend."
-          />
-
-          <div className="result-map-grid">
-            {resultMapItems.map(item => {
-              const imageUrl = getMapUrl(item.path)
-              return (
-                <article className="result-map-card" key={item.title}>
-                  <div className="result-map-top">
-                    <div className="method-icon small-method-icon"><Icon name={item.icon} size={23} /></div>
-                    <span className={`status-pill ${imageUrl ? 'success' : 'pending'}`}>
-                      {imageUrl ? 'Generated' : 'Unavailable'}
-                    </span>
-                  </div>
-                  <h3>{item.title}</h3>
-                  <p>{item.detail}</p>
-                  {imageUrl ? (
-                    <div className="map-placeholder">
-                      <img
-                        src={imageUrl}
-                        alt={item.title}
-                        style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                        onError={event => {
-                          event.currentTarget.style.display = 'none'
-                        }}
-                      />
-                    </div>
-                  ) : (
-                    <div className="map-placeholder">
-                      <div className="placeholder-cross"><Icon name="image" size={25} /></div>
-                      <span>Map preview unavailable</span>
-                    </div>
-                  )}
-                </article>
-              )
-            })}
-          </div>
-        </section>
-
-        {analysisResult.details && (
-          <section className="panel">
-            <div className="panel-heading">
-              <div><h2>Combined Analysis Details</h2><p>Information returned by the combined forensic pipeline.</p></div>
-            </div>
-            <div className="comparison-summary-grid">
-              <div className="metric-card">
-                <span>Suspicious Area Ratio</span>
-                <strong>
-                  {analysisResult.details.suspicious_area_ratio !== undefined
-                    ? `${(Number(analysisResult.details.suspicious_area_ratio) * 100).toFixed(2)}%`
-                    : '—'}
-                </strong>
-              </div>
-              <div className="metric-card">
-                <span>Fused Modules</span>
-                <strong>{analysisResult.details.fused_modules_count ?? '—'}</strong>
-              </div>
-              <div className="metric-card">
-                <span>U-Net Tampered Area</span>
-                <strong>
-                  {unetTamperedArea !== undefined
-                    ? `${(Number(unetTamperedArea) * 100).toFixed(2)}%`
-                    : '—'}
-                </strong>
+            <div className="selected-details">
+              <span className="soft-tag success-tag"><Icon name="check" size={13} /> IMAGE READY</span>
+              <h3>{selectedFile.name}</h3>
+              <p><Icon name="file" size={16} /> {formatBytes(selectedFile.size)}</p>
+              <p><Icon name="image" size={16} /> {imageDimensions || 'Reading dimensions…'}</p>
+              <div className="file-actions">
+                <button className="secondary-button" type="button" onClick={() => fileInputRef.current?.click()}>
+                  Replace Image
+                </button>
+                <button className="text-button danger-text" type="button" onClick={() => {
+                  setSelectedFile(null)
+                  setAnalysisResult(null)
+                  setUploadedInfo(null)
+                }}>
+                  Remove
+                </button>
               </div>
             </div>
-          </section>
+          </div>
         )}
-      </>
-    )}
-  </>
-)
 
-const renderComparison = () => {
-  const rows = evaluation?.methods || evaluation?.results || []
-  const metrics = ['precision', 'recall', 'f1_score', 'iou']
-  const metricLabels = ['Precision', 'Recall', 'F1-Score', 'IoU']
+        <input
+          ref={fileInputRef}
+          className="visually-hidden"
+          type="file"
+          accept="image/*,.tif,.tiff"
+          onChange={handleFileInput}
+        />
 
-  return (
+        {uploadError && <p className="inline-alert error-alert">{uploadError}</p>}
+        {notice && <p className="inline-alert"><Icon name="infoCircle" size={17} />{notice}</p>}
+
+        <div className="upload-footer">
+          <div className="privacy-note">
+            <Icon name="shield" size={18} />
+            <span>Image processing is performed by your local project backend.</span>
+          </div>
+          <button className="primary-button" type="button" onClick={startAnalysis} disabled={!selectedFile || isAnalyzing}>
+            {isAnalyzing ? 'Analyzing...' : 'Start Analysis'}
+            {!isAnalyzing && <Icon name="arrow" size={18} />}
+          </button>
+        </div>
+      </section>
+    </>
+  )
+
+  const resultMapItems = [
+    { title: 'ELA Map', detail: 'Error Level Analysis', icon: 'analyze', path: analysisResult?.ela?.output_image },
+    { title: 'Noise Map', detail: 'Noise distribution', icon: 'noise', path: analysisResult?.noise?.output_image },
+    { title: 'DCT Map', detail: 'Discrete Cosine Transform', icon: 'frequency', path: analysisResult?.frequency?.details?.dct_map },
+    { title: 'FFT Map', detail: 'Fast Fourier Transform', icon: 'chart', path: analysisResult?.frequency?.details?.fft_map || analysisResult?.frequency?.output_image },
+    { title: 'Spatial Frequency Map', detail: 'Laplacian-based map', icon: 'layers', path: analysisResult?.spatial_frequency },
+    { title: 'Combined Heatmap', detail: 'Combined forensic features', icon: 'shield', path: analysisResult?.combined_heatmap },
+    {
+      title: 'Combined Binary Mask',
+      detail: 'Thresholded fusion mask (not ground truth)',
+      icon: 'image',
+      path: analysisResult?.details?.binary_mask,
+    },
+    {
+      title: 'U-Net Binary Mask',
+      detail: 'ResNet34 U-Net segmentation mask',
+      icon: 'image',
+      path: unetDetails.binary_mask || analysisResult?.details?.unet_binary_mask,
+    },
+    {
+      title: 'U-Net Heatmap',
+      detail: 'U-Net tampering probability map',
+      icon: 'layers',
+      path: unetDetails.prob_heatmap || analysisResult?.details?.unet_prob_heatmap,
+    },
+  ]
+
+  const renderResults = () => (
     <>
       <PageHeader
-        title="Method Comparison"
-        description="Compare forensic methods using the Phase 5 evaluation results."
+        title="Analysis Results"
+        description="Explore the original image and forensic maps generated by the backend."
       >
-        <button className="secondary-button" type="button" onClick={() => {
-          setEvaluation(null)
-          setEvaluationError('')
-        }}>
-          <Icon name="refresh" size={16} /> Refresh
+        {analysisResult && (
+          <button className="primary-button compact-button" type="button" onClick={downloadAnalysisReport}>
+            <Icon name="file" size={16} /> Download Report
+          </button>
+        )}
+        <button className="secondary-button" type="button" onClick={() => navigate('Analyze Image')}>
+          <Icon name="refresh" size={16} /> New Analysis
         </button>
       </PageHeader>
 
-      {evaluationLoading && <p className="inline-alert">Loading evaluation data...</p>}
-      {evaluationError && <p className="inline-alert error-alert">{evaluationError}</p>}
-
-      {rows.length > 0 && (
+      {!analysisResult ? (
+        <section className="panel">
+          <EmptyState
+            icon="image"
+            title="No analysis results yet"
+            description="Upload an image and run the forensic analysis to see the generated maps here."
+            action="Go to Analyze Image"
+            onAction={() => navigate('Analyze Image')}
+          />
+        </section>
+      ) : (
         <>
-          <div className="comparison-summary-grid">
-            {metricLabels.map((label, index) => {
-              const average = rows.reduce((sum, row) => sum + Number(row[metrics[index]] || 0), 0) / rows.length
-              return (
-                <div className="metric-card" key={label}>
-                  <span>Average {label}</span>
-                  <strong>{average.toFixed(4)}</strong>
-                  <small>Across {rows.length} methods</small>
-                </div>
-              )
-            })}
-          </div>
-
-          <section className="panel chart-panel">
+          <section className="panel original-panel">
             <div className="panel-heading">
-              <div><h2>F1-Score Comparison</h2><p>Average F1-Score for each experiment.</p></div>
-              <span className="soft-tag">PHASE 5</span>
+              <div><h2>Original Image</h2><p>{selectedFile?.name || 'Uploaded image'}</p></div>
+              <span className="soft-tag success-tag">ANALYSIS COMPLETED</span>
             </div>
 
-            <div className="f1-placeholder">
-              {rows.map(row => {
-                const score = Number(row.f1_score || 0)
+            <div className="original-image-layout">
+              {previewUrl && <img src={previewUrl} alt="Original uploaded image" />}
+              <div className="image-meta">
+                <h3>Image Information</h3>
+                <dl>
+                  <div><dt>File Name</dt><dd>{selectedFile?.name || uploadedInfo?.filename || 'Uploaded image'}</dd></div>
+                  <div><dt>File Size</dt><dd>{selectedFile ? formatBytes(selectedFile.size) : '—'}</dd></div>
+                  <div><dt>Dimensions</dt><dd>{imageDimensions || '—'}</dd></div>
+                  <div><dt>File ID</dt><dd>{analysisResult.file_id || uploadedInfo?.file_id || '—'}</dd></div>
+                  <div><dt>Job ID</dt><dd>{analysisResult.job_id || '—'}</dd></div>
+                </dl>
+              </div>
+            </div>
+          </section>
+
+          <section className="panel">
+            <div className="panel-heading">
+              <div>
+                <h2>Original vs. ELA Comparison</h2>
+                <p>Side-by-side view to spot JPEG recompression anomalies.</p>
+              </div>
+              <span className="soft-tag">SIDE-BY-SIDE</span>
+            </div>
+            <div className="original-image-layout">
+              <div>
+                <p className="eyebrow">ORIGINAL IMAGE</p>
+                {previewUrl && <img src={previewUrl} alt="Original comparison" />}
+              </div>
+              <div>
+                <p className="eyebrow">ELA MAP</p>
+                {getMapUrl(analysisResult?.ela?.output_image) ? (
+                  <img src={getMapUrl(analysisResult?.ela?.output_image)} alt="ELA comparison" />
+                ) : (
+                  <p>ELA map unavailable</p>
+                )}
+              </div>
+            </div>
+          </section>
+
+          <section className="content-section">
+            <SectionHeading
+              eyebrow="FORENSIC OUTPUT"
+              title="Forensic Analysis Maps"
+              description="Actual output images returned by the analysis backend."
+            />
+
+            <div className="result-map-grid">
+              {resultMapItems.map(item => {
+                const imageUrl = getMapUrl(item.path)
                 return (
-                  <div className="f1-row" key={row.experiment || row.method}>
-                    <span>{row.experiment || row.method}</span>
-                    <div className="f1-track">
-                      <div style={{ width: `${Math.max(0, Math.min(100, score * 100))}%` }} />
+                  <article className="result-map-card" key={item.title}>
+                    <div className="result-map-top">
+                      <div className="method-icon small-method-icon"><Icon name={item.icon} size={23} /></div>
+                      <span className={`status-pill ${imageUrl ? 'success' : 'pending'}`}>
+                        {imageUrl ? 'Generated' : 'Unavailable'}
+                      </span>
                     </div>
-                    <strong>{score.toFixed(4)}</strong>
-                  </div>
+                    <h3>{item.title}</h3>
+                    <p>{item.detail}</p>
+                    {imageUrl ? (
+                      <div className="map-placeholder">
+                        <img
+                          src={imageUrl}
+                          alt={item.title}
+                          style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                          onError={event => {
+                            event.currentTarget.style.display = 'none'
+                          }}
+                        />
+                      </div>
+                    ) : (
+                      <div className="map-placeholder">
+                        <div className="placeholder-cross"><Icon name="image" size={25} /></div>
+                        <span>Map preview unavailable</span>
+                      </div>
+                    )}
+                  </article>
                 )
               })}
             </div>
           </section>
 
-          <section className="panel table-panel">
-            <div className="panel-heading">
-              <div><h2>Evaluation Results</h2><p>Mean pixel-level metrics for each experiment.</p></div>
-            </div>
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr><th>Method</th><th>Precision</th><th>Recall</th><th>F1-Score</th><th>IoU</th><th>Images</th></tr>
-                </thead>
-                <tbody>
-                  {rows.map(row => (
-                    <tr key={row.experiment || row.method}>
-                      <td>{row.experiment || row.method}</td>
-                      <td>{formatMetric(row.precision)}</td>
-                      <td>{formatMetric(row.recall)}</td>
-                      <td>{formatMetric(row.f1_score)}</td>
-                      <td>{formatMetric(row.iou)}</td>
-                      <td>{row.image_count ?? row.count ?? '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <p className="table-footnote">
-              Source: {evaluation.source || 'Phase 5 experiment comparison CSV'}.
-              {evaluation.evaluation_type ? ` Evaluation type: ${evaluation.evaluation_type}.` : ''}
-            </p>
-          </section>
+          {analysisResult.details && (
+            <section className="panel">
+              <div className="panel-heading">
+                <div><h2>Combined Analysis Details</h2><p>Information returned by the combined forensic pipeline.</p></div>
+              </div>
+              <div className="comparison-summary-grid">
+                <div className="metric-card">
+                  <span>Suspicious Area Ratio</span>
+                  <strong>
+                    {analysisResult.details.suspicious_area_ratio !== undefined
+                      ? `${(Number(analysisResult.details.suspicious_area_ratio) * 100).toFixed(2)}%`
+                      : '—'}
+                  </strong>
+                </div>
+                <div className="metric-card">
+                  <span>Fused Modules</span>
+                  <strong>{analysisResult.details.fused_modules_count ?? '—'}</strong>
+                </div>
+                <div className="metric-card">
+                  <span>U-Net Tampered Area</span>
+                  <strong>
+                    {unetTamperedArea !== undefined
+                      ? `${(Number(unetTamperedArea) * 100).toFixed(2)}%`
+                      : '—'}
+                  </strong>
+                </div>
+              </div>
+            </section>
+          )}
         </>
-      )}
-
-      {!evaluationLoading && !evaluationError && rows.length === 0 && (
-        <section className="panel">
-          <EmptyState
-            icon="chart"
-            title="No evaluation data available"
-            description="The evaluation API did not return any method summaries. Check the backend evaluation summary endpoint."
-          />
-        </section>
       )}
     </>
   )
-}
 
-const renderHistory = () => (
-  <>
-    <PageHeader
-      title="Analysis History"
-      description="View your previous image analyses."
-    >
-      <button className="secondary-button" type="button" onClick={() => {
-        setHistoryError('')
-        setActivePage('Home')
-        setTimeout(() => setActivePage('Analysis History'), 0)
-      }}>
-        <Icon name="refresh" size={16} /> Refresh
-      </button>
-    </PageHeader>
+  const renderComparison = () => {
+    const rows = evaluation?.methods || evaluation?.results || []
+    const metrics = ['precision', 'recall', 'f1_score', 'iou']
+    const metricLabels = ['Precision', 'Recall', 'F1-Score', 'IoU']
 
-    {historyLoading && <p className="inline-alert">Loading analysis history...</p>}
-    {historyError && <p className="inline-alert error-alert">{historyError}</p>}
-
-    <section className="panel history-panel">
-      <div className="panel-heading">
-        <div><h2>Previous Analyses</h2><p>Saved analysis records from the backend.</p></div>
-        <span className="soft-tag">{history.length} RECORDS</span>
-      </div>
-
-      {!historyLoading && history.length === 0 ? (
-        <EmptyState
-          icon="history"
-          title="No analyses yet"
-          description="Completed analyses will appear here."
-          action="Start New Analysis"
-          onAction={() => navigate('Analyze Image')}
-        />
-      ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr><th>Job ID</th><th>File ID</th><th>Date</th><th>Spatial Frequency</th><th>Combined Heatmap</th></tr>
-            </thead>
-            <tbody>
-              {history.map((item, index) => (
-                <tr key={item.job_id || index}>
-                  <td>{item.job_id || '—'}</td>
-                  <td>{item.file_id || '—'}</td>
-                  <td>{item.created_at ? new Date(item.created_at).toLocaleString() : '—'}</td>
-                  <td>{item.spatial_frequency ? 'Available' : '—'}</td>
-                  <td>{item.combined_heatmap ? 'Available' : '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </section>
-  </>
-)
-
-const renderAbout = () => (
-  <>
-    <PageHeader title="About the Project" description="Learn more about ImageForensics and the techniques used." />
-    <section className="panel overview-panel">
-      <div className="about-icon"><Icon name="shield" size={31} /></div>
-      <div>
-        <p className="eyebrow">PROJECT OVERVIEW</p>
-        <h2>Understanding Image Authenticity</h2>
-        <p>
-          ImageForensics is a digital image forensics project designed to inspect images
-          and identify possible signs of manipulation. It combines multiple image
-          analysis techniques and presents their outputs in one clear interface.
-        </p>
-      </div>
-    </section>
-
-    <section className="content-section">
-      <SectionHeading eyebrow="CORE CAPABILITIES" title="Forensic Analysis Components" description="The main techniques represented in the project." />
-      <div className="component-grid">
-        {[
-          { name: 'ELA Analysis', desc: 'Examines differences in JPEG recompression levels.', icon: 'analyze' },
-          { name: 'Noise Analysis', desc: 'Studies image noise patterns and inconsistencies.', icon: 'noise' },
-          { name: 'DCT & FFT', desc: 'Inspects image information in the frequency domain.', icon: 'frequency' },
-          { name: 'Spatial Frequency', desc: 'Uses Laplacian-based spatial analysis.', icon: 'layers' },
-        ].map(item => (
-          <article className="component-card" key={item.name}>
-            <div className="method-icon"><Icon name={item.icon} size={26} /></div>
-            <div><h3>{item.name}</h3><p>{item.desc}</p></div>
-          </article>
-        ))}
-      </div>
-    </section>
-  </>
-)
-
-const pageContent = {
-  Home: renderHome,
-  'Analyze Image': renderAnalyze,
-  'Analysis Results': renderResults,
-  'Method Comparison': renderComparison,
-  'Analysis History': renderHistory,
-  'About Project': renderAbout,
-}
-
-return (
-  <div className="app-shell">
-    <aside className="sidebar">
-      <button className="brand brand-button" onClick={() => navigate('Home')} type="button">
-        Image<span>Forensics</span>
-      </button>
-
-      <label className="search-box">
-        <Icon name="search" size={17} />
-        <input
-          value={search}
-          onChange={event => setSearch(event.target.value)}
-          placeholder="Search pages..."
-          aria-label="Search navigation"
-        />
-      </label>
-
-      <nav className="navigation" aria-label="Main navigation">
-        {filteredNav.map(item => (
-          <button
-            className={`nav-item ${activePage === item.label ? 'active' : ''}`}
-            key={item.label}
-            onClick={() => navigate(item.label)}
-            type="button"
-          >
-            <Icon name={item.icon} size={18} />
-            <span>{item.label}</span>
+    return (
+      <>
+        <PageHeader
+          title="Method Comparison"
+          description="Compare forensic methods using the Phase 5 evaluation results."
+        >
+          <button className="secondary-button" type="button" onClick={() => {
+            setEvaluation(null)
+            setEvaluationError('')
+          }}>
+            <Icon name="refresh" size={16} /> Refresh
           </button>
-        ))}
-        {filteredNav.length === 0 && <p className="no-results">No pages found</p>}
-      </nav>
+        </PageHeader>
 
-      <div className="sidebar-footer">
-        <span className="sidebar-status-dot" /> Digital Image Forensics
-      </div>
-    </aside>
+        {evaluationLoading && <p className="inline-alert">Loading evaluation data...</p>}
+        {evaluationError && <p className="inline-alert error-alert">{evaluationError}</p>}
 
-    <main className="main-content">
-      <div className="content-inner">
-        {pageContent[activePage]()}
-        <footer className="footer">ImageForensics <span>·</span> Digital Image Forensics Project</footer>
-      </div>
-    </main>
-  </div>
-)
+        {rows.length > 0 && (
+          <>
+            <div className="comparison-summary-grid">
+              {metricLabels.map((label, index) => {
+                const average = rows.reduce((sum, row) => sum + Number(row[metrics[index]] || 0), 0) / rows.length
+                return (
+                  <div className="metric-card" key={label}>
+                    <span>Average {label}</span>
+                    <strong>{average.toFixed(4)}</strong>
+                    <small>Across {rows.length} methods</small>
+                  </div>
+                )
+              })}
+            </div>
+
+            <section className="panel chart-panel">
+              <div className="panel-heading">
+                <div><h2>F1-Score Comparison</h2><p>Average F1-Score for each experiment.</p></div>
+                <span className="soft-tag">PHASE 5</span>
+              </div>
+
+              <div className="f1-placeholder">
+                {rows.map(row => {
+                  const score = Number(row.f1_score || 0)
+                  return (
+                    <div className="f1-row" key={row.experiment || row.method}>
+                      <span>{row.experiment || row.method}</span>
+                      <div className="f1-track">
+                        <div style={{ width: `${Math.max(0, Math.min(100, score * 100))}%` }} />
+                      </div>
+                      <strong>{score.toFixed(4)}</strong>
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+
+            <section className="panel table-panel">
+              <div className="panel-heading">
+                <div><h2>Evaluation Results</h2><p>Mean pixel-level metrics for each experiment.</p></div>
+              </div>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Method</th><th>Precision</th><th>Recall</th><th>F1-Score</th><th>IoU</th><th>Images</th></tr>
+                  </thead>
+                  <tbody>
+                    {rows.map(row => (
+                      <tr key={row.experiment || row.method}>
+                        <td>{row.experiment || row.method}</td>
+                        <td>{formatMetric(row.precision)}</td>
+                        <td>{formatMetric(row.recall)}</td>
+                        <td>{formatMetric(row.f1_score)}</td>
+                        <td>{formatMetric(row.iou)}</td>
+                        <td>{row.image_count ?? row.count ?? '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="table-footnote">
+                Source: {evaluation.source || 'Phase 5 experiment comparison CSV'}.
+                {evaluation.evaluation_type ? ` Evaluation type: ${evaluation.evaluation_type}.` : ''}
+              </p>
+            </section>
+          </>
+        )}
+
+        {!evaluationLoading && !evaluationError && rows.length === 0 && (
+          <section className="panel">
+            <EmptyState
+              icon="chart"
+              title="No evaluation data available"
+              description="The evaluation API did not return any method summaries. Check the backend evaluation summary endpoint."
+            />
+          </section>
+        )}
+      </>
+    )
+  }
+
+  const renderHistory = () => (
+    <>
+      <PageHeader
+        title="Analysis History"
+        description="View your previous image analyses."
+      >
+        <button className="secondary-button" type="button" onClick={() => {
+          setHistoryError('')
+          setActivePage('Home')
+          setTimeout(() => setActivePage('Analysis History'), 0)
+        }}>
+          <Icon name="refresh" size={16} /> Refresh
+        </button>
+      </PageHeader>
+
+      {historyLoading && <p className="inline-alert">Loading analysis history...</p>}
+      {historyError && <p className="inline-alert error-alert">{historyError}</p>}
+
+      <section className="panel history-panel">
+        <div className="panel-heading">
+          <div><h2>Previous Analyses</h2><p>Saved analysis records from the backend.</p></div>
+          <span className="soft-tag">{history.length} RECORDS</span>
+        </div>
+
+        {!historyLoading && history.length === 0 ? (
+          <EmptyState
+            icon="history"
+            title="No analyses yet"
+            description="Completed analyses will appear here."
+            action="Start New Analysis"
+            onAction={() => navigate('Analyze Image')}
+          />
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Job ID</th><th>File ID</th><th>Date</th><th>Spatial Frequency</th><th>Combined Heatmap</th></tr>
+              </thead>
+              <tbody>
+                {history.map((item, index) => (
+                  <tr key={item.job_id || index}>
+                    <td>{item.job_id || '—'}</td>
+                    <td>{item.file_id || '—'}</td>
+                    <td>{item.created_at ? new Date(item.created_at).toLocaleString() : '—'}</td>
+                    <td>{item.spatial_frequency ? 'Available' : '—'}</td>
+                    <td>{item.combined_heatmap ? 'Available' : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </>
+  )
+
+  const renderAbout = () => (
+    <>
+      <PageHeader title="About the Project" description="Learn more about ImageForensics and the techniques used." />
+      <section className="panel overview-panel">
+        <div className="about-icon"><Icon name="shield" size={31} /></div>
+        <div>
+          <p className="eyebrow">PROJECT OVERVIEW</p>
+          <h2>Understanding Image Authenticity</h2>
+          <p>
+            ImageForensics is a digital image forensics project designed to inspect images
+            and identify possible signs of manipulation. It combines multiple image
+            analysis techniques and presents their outputs in one clear interface.
+          </p>
+        </div>
+      </section>
+
+      <section className="content-section">
+        <SectionHeading eyebrow="CORE CAPABILITIES" title="Forensic Analysis Components" description="The main techniques represented in the project." />
+        <div className="component-grid">
+          {[
+            { name: 'ELA Analysis', desc: 'Examines differences in JPEG recompression levels.', icon: 'analyze' },
+            { name: 'Noise Analysis', desc: 'Studies image noise patterns and inconsistencies.', icon: 'noise' },
+            { name: 'DCT & FFT', desc: 'Inspects image information in the frequency domain.', icon: 'frequency' },
+            { name: 'Spatial Frequency', desc: 'Uses Laplacian-based spatial analysis.', icon: 'layers' },
+          ].map(item => (
+            <article className="component-card" key={item.name}>
+              <div className="method-icon"><Icon name={item.icon} size={26} /></div>
+              <div><h3>{item.name}</h3><p>{item.desc}</p></div>
+            </article>
+          ))}
+        </div>
+      </section>
+    </>
+  )
+
+  const pageContent = {
+    Home: renderHome,
+    'Analyze Image': renderAnalyze,
+    'Analysis Results': renderResults,
+    'Method Comparison': renderComparison,
+    'Analysis History': renderHistory,
+    'About Project': renderAbout,
+  }
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <button className="brand brand-button" onClick={() => navigate('Home')} type="button">
+          Image<span>Forensics</span>
+        </button>
+
+        <label className="search-box">
+          <Icon name="search" size={17} />
+          <input
+            value={search}
+            onChange={event => setSearch(event.target.value)}
+            placeholder="Search pages..."
+            aria-label="Search navigation"
+          />
+        </label>
+
+        <nav className="navigation" aria-label="Main navigation">
+          {filteredNav.map(item => (
+            <button
+              className={`nav-item ${activePage === item.label ? 'active' : ''}`}
+              key={item.label}
+              onClick={() => navigate(item.label)}
+              type="button"
+            >
+              <Icon name={item.icon} size={18} />
+              <span>{item.label}</span>
+            </button>
+          ))}
+          {filteredNav.length === 0 && <p className="no-results">No pages found</p>}
+        </nav>
+
+        <div className="sidebar-footer">
+          <span className="sidebar-status-dot" /> Digital Image Forensics
+        </div>
+      </aside>
+
+      <main className="main-content">
+        <div className="content-inner">
+          {pageContent[activePage]()}
+          <footer className="footer">ImageForensics <span>·</span> Digital Image Forensics Project</footer>
+        </div>
+      </main>
+    </div>
+  )
 }
 
 export default App
