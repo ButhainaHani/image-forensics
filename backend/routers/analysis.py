@@ -1,4 +1,3 @@
-
 import csv
 import json
 import uuid
@@ -7,13 +6,14 @@ from pathlib import Path
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
-from backend.config import UPLOAD_DIR, RESULTS_DIR
+from backend.config import RESULTS_DIR, UPLOAD_DIR
 from backend.schemas import CombinedAnalysisResponse, SingleAnalysisResponse
 from backend.services.forensics_service import (
     run_combined_analysis,
     run_ela_analysis,
     run_frequency_analysis,
     run_noise_analysis,
+    run_unet_segmentation,
 )
 from backend.services.validation import validate_image_file
 
@@ -116,6 +116,20 @@ def analyze_frequency(file_id: str):
     except Exception as exc:
         raise HTTPException(
             status_code=500, detail=f"Frequency analysis failed: {exc}"
+        ) from exc
+
+
+@router.post("/analyze/unet/{file_id}", response_model=SingleAnalysisResponse)
+def analyze_unet(file_id: str, threshold: float = 0.3):
+    try:
+        return run_unet_segmentation(file_id, threshold=threshold)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except AttributeError as exc:
+        raise HTTPException(status_code=501, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500, detail=f"U-Net segmentation failed: {exc}"
         ) from exc
 
 

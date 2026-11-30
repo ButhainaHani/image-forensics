@@ -16,3 +16,5 @@ frontend/node_modules/
 outputs/
 CASIA2/
 datasets/
+
+results/
