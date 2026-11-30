@@ -2,7 +2,8 @@ from io import BytesIO
 from pathlib import Path
 from PIL import Image, UnidentifiedImageError
 
-ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+
+ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff"}
 MAX_FILE_SIZE_BYTES = 15 * 1024 * 1024  # 15 MB
 
 

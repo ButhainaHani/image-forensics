@@ -237,39 +237,6 @@ def run_frequency_analysis(file_id: str) -> dict:
     }
 
 
-def run_unet_segmentation(file_id: str, threshold: float = 0.3) -> dict:
-    img_path = _resolve_input_path(file_id)
-    job_id = uuid.uuid4().hex[:10]
-    out_dir = RESULTS_DIR / job_id
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    image = cv2.imread(str(img_path))
-    if image is None:
-        raise ValueError("Could not read uploaded image for U-Net segmentation.")
-
-    seg_mod = _load_module("unet_segmentation_inference")
-    predict_fn = _find_callable(seg_mod, ["predict_tamper_mask"])
-    pred = predict_fn(image, threshold=threshold)
-
-    heatmap_rel = _save_array_as_image(pred["prob_heatmap_bgr"], out_dir / "unet_heatmap.png")
-    mask_rel = _save_array_as_image(pred["binary_mask"], out_dir / "unet_binary_mask.png")
-
-    return {
-        "module": "unet_segmentation",
-        "file_id": file_id,
-        "job_id": job_id,
-        "output_image": mask_rel,
-        "details": {
-            "binary_mask": mask_rel,
-            "prob_heatmap": heatmap_rel,
-            "threshold": pred["threshold"],
-            "max_probability": pred["max_probability"],
-            "mean_probability": pred["mean_probability"],
-            "tampered_area_ratio": pred["tampered_area_ratio"],
-        },
-    }
-
-
 def _load_gray_from_rel(rel_path: str | None) -> np.ndarray | None:
     if not rel_path:
         return None
@@ -279,20 +246,17 @@ def _load_gray_from_rel(rel_path: str | None) -> np.ndarray | None:
     return cv2.imread(str(full_path), cv2.IMREAD_GRAYSCALE)
 
 
+
 def run_combined_analysis(file_id: str) -> dict:
     img_path = _resolve_input_path(file_id)
     original = cv2.imread(str(img_path))
+
     if original is None:
         raise ValueError("Could not read uploaded image for combined analysis.")
 
     ela_res = run_ela_analysis(file_id)
     noise_res = run_noise_analysis(file_id)
     freq_res = run_frequency_analysis(file_id)
-
-    try:
-        unet_res = run_unet_segmentation(file_id, threshold=0.3)
-    except Exception as exc:
-        unet_res = {"module": "unet_segmentation", "error": str(exc)}
 
     job_id = uuid.uuid4().hex[:10]
     out_dir = RESULTS_DIR / job_id
@@ -303,7 +267,9 @@ def run_combined_analysis(file_id: str) -> dict:
 
     combine_mod = _load_module("feature_combination")
     normalize_fn = _find_callable(combine_mod, ["normalize_map"])
-    spatial_freq_fn = _find_callable(combine_mod, ["create_spatial_frequency_map"])
+    spatial_freq_fn = _find_callable(
+        combine_mod, ["create_spatial_frequency_map"]
+    )
     predict_fn = _find_callable(combine_mod, ["make_prediction"])
 
     maps_to_fuse = []
@@ -313,19 +279,33 @@ def run_combined_analysis(file_id: str) -> dict:
         maps_to_fuse.append(normalize_fn(ela_gray, size))
 
     noise_details = noise_res.get("details") or {}
-    noise_gray = _load_gray_from_rel(noise_details.get("noise_map") or noise_res.get("output_image"))
+    noise_gray = _load_gray_from_rel(
+        noise_details.get("noise_map") or noise_res.get("output_image")
+    )
     if noise_gray is not None:
         maps_to_fuse.append(normalize_fn(noise_gray, size))
 
-    freq_norm = spatial_freq_fn(original, size)
-    maps_to_fuse.append(freq_norm)
+    # Spatial Frequency: Laplacian-based map
+    spatial_freq_map = spatial_freq_fn(original, size)
+    spatial_frequency_rel = _save_array_as_image(
+        spatial_freq_map,
+        out_dir / "spatial_frequency_map.png"
+    )
+
+    maps_to_fuse.append(spatial_freq_map)
 
     combined_map, binary_mask = predict_fn(maps_to_fuse)
-    combined_rel = _save_array_as_image(combined_map, out_dir / "combined_heatmap.png")
-    binary_rel = _save_array_as_image(binary_mask, out_dir / "combined_binary.png")
+
+    combined_rel = _save_array_as_image(
+        combined_map,
+        out_dir / "combined_heatmap.png"
+    )
+    binary_rel = _save_array_as_image(
+        binary_mask,
+        out_dir / "combined_binary.png"
+    )
 
     suspicious_ratio = float(np.mean(binary_mask > 0))
-    unet_details = unet_res.get("details") or {}
 
     return {
         "file_id": file_id,
@@ -333,13 +313,10 @@ def run_combined_analysis(file_id: str) -> dict:
         "ela": ela_res,
         "noise": noise_res,
         "frequency": freq_res,
-        "unet_segmentation": unet_res,
+        "spatial_frequency": spatial_frequency_rel,
         "combined_heatmap": combined_rel,
         "details": {
             "binary_mask": binary_rel,
-            "unet_binary_mask": unet_details.get("binary_mask"),
-            "unet_prob_heatmap": unet_details.get("prob_heatmap"),
-            "unet_tampered_area_ratio": unet_details.get("tampered_area_ratio"),
             "suspicious_area_ratio": suspicious_ratio,
             "fused_modules_count": len(maps_to_fuse),
         },

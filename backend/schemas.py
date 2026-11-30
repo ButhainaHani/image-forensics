@@ -1,3 +1,4 @@
+
 from typing import Any
 from pydantic import BaseModel, Field
 
@@ -16,5 +17,6 @@ class CombinedAnalysisResponse(BaseModel):
     ela: SingleAnalysisResponse
     noise: SingleAnalysisResponse
     frequency: SingleAnalysisResponse
+    spatial_frequency: str | None = None
     combined_heatmap: str | None = None
     details: dict[str, Any] | None = None
