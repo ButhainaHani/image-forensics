@@ -1,20 +1,15 @@
-﻿# Python
-__pycache__/
-*.py[cod]
 .venv/
 venv/
-
-# Node
+__pycache__/
+*.py[cod]
+.pytest_cache/
 node_modules/
 frontend/node_modules/
-
-# IDE
-.idea/
-.idea_backup/
-
-# Generated outputs and datasets
+frontend/dist/
 outputs/
-CASIA2/
-datasets/
-
 results/
+joint_pack/
+joint_forensics_pack.zip
+*.zip
+.env
+.DS_Store
